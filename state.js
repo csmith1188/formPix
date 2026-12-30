@@ -6,7 +6,8 @@ const fs = require('fs');
 const ws281x = require('rpi-ws281x-native');
 const { loadSounds } = require('./utils/soundUtils');
 const env = require('dotenv');
-const { io } = require('socket.io-client');
+const { getFormbarApiUrl, getFormbarApiKey, getFormbarClientUrl, getFormbarDisplayHost } = require('./utils/formbar-urls');
+const { createFormbarSocket } = require('./utils/formbar-socket');
 env.config();
 
 /**
@@ -32,9 +33,13 @@ function parseIdleTimeoutSeconds() {
 const idleTimeoutSeconds = parseIdleTimeoutSeconds();
 
 // Load config from the .env
+const formbarApiUrl = getFormbarApiUrl();
 const config = {
-    formbarUrl: process.env.formbarUrl || '',
-    api: process.env.api || '',
+    formbarUrl: formbarApiUrl,
+    formbarApiUrl,
+    formbarClientUrl: getFormbarClientUrl(),
+    formbarDisplayHost: getFormbarDisplayHost(),
+    api: getFormbarApiKey(),
     brightness: parseInt(process.env.brightness) || 0,
     pin: parseInt(process.env.pin) || 0,
     stripType: process.env.stripType || 'WS2812',
@@ -69,12 +74,8 @@ for (let i = 0; i < pixels.length; i++) {
 }
 ws281x.render();
 
-// Initialize socket.io client connection to formbar
-const socket = io(config.formbarUrl, {
-	extraHeaders: {
-		api: config.api
-	}
-});
+// Initialize socket.io client connection to the Formbar API host
+const socket = createFormbarSocket();
 
 // Initialize folders if not found
 if (!fs.existsSync('sfx')) {

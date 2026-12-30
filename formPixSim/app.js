@@ -16,6 +16,7 @@ const validateQueryParams = require('./middleware/validateQueryParams');
 const recordApiActivity = require('./middleware/recordApiActivity');
 const handle404 = require('./middleware/handle404');
 const { initIdleMode, registerFormbarSocketIdleReset } = require('./utils/idleMode');
+const { startFormbarClassSync } = require('./utils/formbar-socket');
 
 // Import routes
 const pixelRoutes = require('./routes/pixelRoutes');
@@ -148,6 +149,7 @@ socket.on('connect_error', handleConnectError(socket, state.boardIntervals));
 socket.on('connect', handleConnect(socket, state.boardIntervals));
 socket.on('setClass', handleSetClass(socket, state.boardIntervals));
 socket.on('requestClassUpdate', handleRequestClassUpdate(socket));
+startFormbarClassSync(socket);
 
 // Sound events
 socket.on('helpSound', handleHelpSound(webIo));

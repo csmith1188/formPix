@@ -5,14 +5,8 @@
 const logger = require('../utils/logger');
 const { textToHexColor } = require('../utils/colorUtils');
 const { displayBoard } = require('../utils/displayUtils');
-
-function getRequestorIdentity(data) {
-	const source = data?.user || data?.data || data || {};
-	return {
-		id: source.id ?? source._id ?? source.userId ?? 'unknown',
-		email: source.email ?? source.mail ?? 'unknown'
-	};
-}
+const { getFormbarUserByApiKey } = require('../utils/formbar-http');
+const { getFormbarDisplayHost, getFormbarApiUrl } = require('../utils/formbar-urls');
 
 // List of thing people say to stop bad things ig
 const MAX_RECENT_MESSAGES = 5;
@@ -45,35 +39,18 @@ async function sayController(req, res) {
 
 		const API_KEY = req.headers.api;
 
-		const reqOptions = {
-			method: 'GET',
-			headers: {
-				'API': API_KEY,
-				'Content-Type': 'application/json'
-			}
-		};
-
-		const FORMBAR_URL = (
-			process.env.formbarUrl
-			?? process.env.FORMBAR_URL
-			?? state.config.formbarUrl
-			?? ''
-		).replace(/\/+$/, '');
-
 		let speaker = { id: 'unknown', email: 'unknown' };
-		if (FORMBAR_URL) {
+		if (getFormbarApiUrl() && API_KEY) {
 			try {
-				const response = await fetch(`${FORMBAR_URL}/api/me`, reqOptions);
-				if (response.ok) {
-					const data = await response.json();
-					speaker = getRequestorIdentity(data);
+				speaker = await getFormbarUserByApiKey(API_KEY);
+				if (speaker.id !== 'unknown' || speaker.email !== 'unknown') {
 					stuffSaid.push({
 						speaker: speaker,
 						timestamp: new Date().toISOString(),
 						message: text
 					})
 				} else {
-					logger.warn('Unable to resolve speaker identity', { status: response.status });
+					logger.warn('Unable to resolve speaker identity');
 				}
 			} catch (err) {
 				logger.warn('Unable to resolve speaker identity', { error: err.message });
@@ -134,8 +111,8 @@ async function getDisplayController(req, res) {
 
 		const state = require('../state');
 
-		// Get default message (formbar URL without protocol)
-		const defaultMessage = state.config.formbarUrl ? state.config.formbarUrl.split('://')[1] : '';
+		// Get default message (Formbar host without protocol)
+		const defaultMessage = state.config.formbarDisplayHost || getFormbarDisplayHost();
 
 		const displayInfo = {
 			message: state.currentDisplayMessage || defaultMessage,

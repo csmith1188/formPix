@@ -7,7 +7,25 @@ const util = require('util');
 const { fill, gradient } = require('../utils/pixelOps');
 const { displayBoard, getStringColumnLength } = require('../utils/displayUtils');
 const { playSound, player } = require('../utils/soundUtils');
+const { applyClassTimer } = require('./timerHandlers');
 const PIXELS_PER_LETTER = 5;
+
+function getIdleDisplayMessage() {
+	const state = require('../state');
+	return state.config.formbarDisplayHost || '';
+}
+
+function colorToInt(color) {
+	if (typeof color === 'number' && Number.isFinite(color)) return color;
+	if (typeof color !== 'string' || !color) return 0xFFFFFF;
+	const hex = color.startsWith('#') ? color.slice(1) : color;
+	const parsed = parseInt(hex, 16);
+	return Number.isFinite(parsed) ? parsed : 0xFFFFFF;
+}
+
+function allowsMultipleResponses(poll) {
+	return !!(poll?.allowMultipleResponses || poll?.multiRes);
+}
 
 /**
  * Stop active animations and clear the full display (bar + boards).
@@ -47,8 +65,13 @@ function stopAnimationsAndClearDisplay(state) {
 function handleClassUpdate() {
 	return (classroomData) => {
 		const state = require('../state');
-		const { pixels, config, boardIntervals, ws281x, pollData, timerData } = state;
-		const newPollData = classroomData.poll
+		const { pixels, config, boardIntervals, ws281x, pollData } = state;
+		if (classroomData && Object.prototype.hasOwnProperty.call(classroomData, 'timer')) {
+			applyClassTimer(classroomData.timer);
+		}
+		const timerData = state.timerData;
+		const newPollData = classroomData?.poll
+		if (!newPollData) return
 		let text = ''
 		let pollText = 'Poll'
 		let pollResponses = 0
@@ -74,7 +97,7 @@ function handleClassUpdate() {
 			if (wasPollVisible) {
 				fill(pixels, 0x000000, 0, config.barPixels)
 
-				let display = displayBoard(pixels, config.formbarUrl.split('://')[1], 0xFFFFFF, 0x000000, config, boardIntervals, ws281x)
+				let display = displayBoard(pixels, getIdleDisplayMessage(), 0xFFFFFF, 0x000000, config, boardIntervals, ws281x)
 				if (display) {
 					boardIntervals.push(display)
 					ws281x.render()
@@ -115,10 +138,10 @@ function handleClassUpdate() {
 				fill(pixels, 0x808080, 0, config.barPixels)
 
 				for (let poll of Object.values(newPollData.responses)) {
-					poll.color = parseInt(poll.color.slice(1), 16)
+					poll.color = colorToInt(poll.color)
 				}
 
-				if (pollResponses == newPollData.totalResponders && pollResponses > 0 && !newPollData.multiRes) {
+				if (pollResponses == newPollData.totalResponders && pollResponses > 0 && !allowsMultipleResponses(newPollData)) {
 					blind = false
 
 					// Special handling for "Thumbs?" polls with unanimous responses

@@ -2,6 +2,18 @@
 
 FormPix is a plugin designed for Raspberry Pi to control Neopixel/ws2812 lights [formbar.js.](https://github.com/csmith1188/Formbar.js)
 
+## Formbar 3
+
+Formbar 3 splits the login UI and API onto separate hosts. FormPix talks to the **API** host for REST (`/api/v1/...`) and Socket.IO.
+
+1. Copy `.env-template` to `.env` (or `formPixSim/.env-template` to `formPixSim/.env`).
+2. Set `FORMBAR_API_URL` to the Formbar API host, for example `http://localhost:420` locally or `https://formbarapi.yorktechapps.com` in production.
+3. Optionally set `FORMBAR_CLIENT_URL` so the idle LED message shows the Formbar login host.
+4. Put the Formbar user API key in `api`.
+5. Legacy `formbarUrl` still works as an alias for `FORMBAR_API_URL`.
+
+Socket.IO authenticates with the `api` header. Permission checks use `GET /api/v1/apiPermissionCheck`, and speaker lookup uses `GET /api/v1/user/me`. FormPix also rechecks the live class so polls and timers still arrive if Formbar does not push `setClass` to the API socket. Upgrade notes: [Upgrading Your App to Formbar 3](https://github.com/csmith1188/Formbar.js/wiki/Upgrading-Your-App-to-Formbar-3).
+
 ## Installation
 
 - Run `npm i` in the main folder to install dependencies for both formPix and formPixSim.

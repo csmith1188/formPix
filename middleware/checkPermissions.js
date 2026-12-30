@@ -3,6 +3,8 @@
  */
 
 const logger = require('../utils/logger');
+const { formbarFetch, extractErrorMessage, checkAuxiliaryAccess } = require('../utils/formbar-http');
+const { getFormbarApiBase } = require('../utils/formbar-urls');
 
 /**
  * Check user permissions
@@ -37,7 +39,6 @@ async function checkPermissions(req, res, next) {
 		if (!apiKey) {
 			res.status(400).json({ source: 'Formpix', error: 'Missing API key' })
 			logger.warn('Permission check failed: Missing API key', { url: req.url });
-			res.status(400).json({ error: 'Missing API key' })
 			return
 		}
 
@@ -57,25 +58,45 @@ async function checkPermissions(req, res, next) {
 			return
 		}
 
-		// Verify API key permissions with the Formbar service
-		let response = await fetch(`${config.formbarUrl}/api/apiPermissionCheck?api=${apiKey}&permissionType=${REQUIRED_PERMISSION}&classId=${classId}`, {
-			method: 'GET',
-			headers: {
-				api: config.api
-			}
-		});
-
-		let data = await response.json();
-		if (data.error) {
-			res.status(response.status).json({ source: 'Formbar', status: data.error })
-			logger.warn('Permission check failed', { error: data.error, url: req.url, apiKey });
-			res.status(response.status).json({ status: data.error })
+		const apiBase = getFormbarApiBase();
+		if (!apiBase) {
+			res.status(500).json({ source: 'Formpix', error: 'Formbar API URL is not configured' })
+			logger.warn('Permission check failed: Formbar API URL is not configured');
 			return
 		}
 
-		if (response.status !== 200) {
-			res.status(response.status).json({ source: 'Formbar', message: response.statusText, data })
-			return
+		const query = new URLSearchParams({
+			api: String(apiKey),
+			permissionType: String(REQUIRED_PERMISSION),
+			classId: classId == null ? '' : String(classId),
+		});
+
+		// Verify API key permissions with the Formbar service
+		let response = await formbarFetch(`${apiBase}/apiPermissionCheck?${query.toString()}`, {
+			method: 'GET',
+			headers: {
+				api: config.api,
+				Accept: 'application/json',
+			}
+		});
+
+		let data = {};
+		try {
+			data = await response.json();
+		} catch {
+			data = {};
+		}
+
+		const permissionError = data?.error || (data?.success === false ? extractErrorMessage(data, response.status) : null);
+		const allowed = data?.data?.allowed ?? data?.allowed;
+		if (permissionError || response.status !== 200 || allowed === false) {
+			const fallback = await checkAuxiliaryAccess(apiKey, classId);
+			if (!fallback.allowed) {
+				const errorMessage = fallback.error || (typeof permissionError === 'string' ? permissionError : extractErrorMessage(data, response.status));
+				res.status(fallback.status || response.status || 403).json({ source: 'Formbar', status: errorMessage })
+				logger.warn('Permission check failed', { error: errorMessage, url: req.url, apiKey });
+				return
+			}
 		}
 
 		// Cache successful permission check for 10 seconds
@@ -85,6 +106,7 @@ async function checkPermissions(req, res, next) {
 
 		next()
 	} catch (err) {
+		logger.warn('Permission check failed with server error', { error: err.message });
 		res.status(500).json({ source: 'Formpix', error: 'There was a server error try again' })
 		return
 	}

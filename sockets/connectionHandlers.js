@@ -6,6 +6,11 @@ const { fill, gradient } = require('../utils/pixelOps');
 const { displayBoard, getStringColumnLength } = require('../utils/displayUtils');
 const state = require('../state');
 const logger = require('../utils/logger');
+const { applyClassTimer } = require('./timerHandlers');
+
+function getIdleDisplayMessage() {
+	return state.config.formbarDisplayHost || '';
+}
 
 /**
  * @typedef {{ interval?: ReturnType<typeof setInterval> }} BoardInterval
@@ -54,11 +59,12 @@ function handleConnect(socket, boardIntervals) {
 
 		state.connected = true
 
-		// Request the active class from the server
-		socket.emit('getActiveClass', state.config.api);
+		// Re-sync the API socket with the user's active class.
+		// Formbar 3 authenticates from the `api` header; do not send the key as an event argument.
+		socket.emit('getActiveClass');
 
 		const { pixels, config, ws281x } = state;
-		let display = displayBoard(pixels, config.formbarUrl.split('://')[1], 0xFFFFFF, 0x000000, config, boardIntervals, ws281x, 0, null, 100)
+		let display = displayBoard(pixels, getIdleDisplayMessage(), 0xFFFFFF, 0x000000, config, boardIntervals, ws281x, 0, null, 100)
 		if (!display) return
 		boardIntervals.push(display)
 		// Set timestamp for default message display
@@ -73,7 +79,7 @@ function handleConnect(socket, boardIntervals) {
  */
 function handleRequestClassUpdate(socket) {
 	return () => {
-		socket.emit('getActiveClass', state.config.api);
+		socket.emit('getActiveClass');
 	}
 }
 
@@ -94,11 +100,12 @@ function handleSetClass(socket, boardIntervals) {
 			state.pollLockActive = false
 			state.pollData = {}
 			state.lastPollBoardRenderKey = null
+			applyClassTimer({ active: false, startTime: 0, endTime: 0 })
 			fill(pixels, 0x000000, 0, config.barPixels)
 
 			logger.info('No active class - cleared display');
 
-			let display = displayBoard(pixels, config.formbarUrl.split('://')[1], 0xFFFFFF, 0x000000, config, boardIntervals, ws281x, 0, null, 100)
+			let display = displayBoard(pixels, getIdleDisplayMessage(), 0xFFFFFF, 0x000000, config, boardIntervals, ws281x, 0, null, 100)
 			if (!display) return
 			boardIntervals.push(display)
 
@@ -107,7 +114,6 @@ function handleSetClass(socket, boardIntervals) {
 			// New class is active: request updates for class and timer
 			logger.debug(`Class update received - New class ID: ${userClassId}`);
 			socket.emit('classUpdate')
-			socket.emit('vbTimer')
 		}
 
 		state.classId = userClassId;

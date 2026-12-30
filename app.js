@@ -5,7 +5,7 @@
 
 const http = require('http');
 const express = require('express');
-const { io } = require('socket.io-client');
+const { createFormbarSocket, startFormbarClassSync } = require('./utils/formbar-socket');
 
 // Import IR Remote module
 const { IRRemote } = require('./utils/irRemote');
@@ -72,17 +72,14 @@ app.use(handle404);
 // SOCKET.IO SETUP
 // ============================================================================
 
-const socket = io(state.config.formbarUrl, {
-	extraHeaders: {
-		api: state.config.api
-	}
-});
+const socket = createFormbarSocket();
 
 state.socket = socket;
 registerFormbarSocketIdleReset(socket);
 socket.on('connect_error', handleConnectError(socket, state.boardIntervals));
 socket.on('connect', handleConnect(socket, state.boardIntervals));
 socket.on('setClass', handleSetClass(socket, state.boardIntervals));
+startFormbarClassSync(socket);
 
 // Sound events
 socket.on('helpSound', handleHelpSound());
